@@ -16,7 +16,7 @@ export type Sort = "pp" | "heat" | "new";
 export type Query = { sort: Sort; mod: string; q: string; offset: number };
 export const PAGE = 20;
 
-const cols = () => sql()`id, user_id, username, pp, accuracy, grade, misses, max_combo, mods, rate, ended_at,
+const cols = () => sql()`plays.id, user_id, username, pp, accuracy, grade, misses, max_combo, mods, rate, ended_at,
   beatmap_id, set_id, artist, title, version, map_plays, heat`;
 const clean = (rows: readonly postgres.Row[]) =>
   rows.map((r) => ({ ...r, ended_at: r.ended_at.toISOString() })) as Play[];
@@ -51,16 +51,27 @@ export async function getPlay(id: string) {
   return clean(rows)[0] ?? null;
 }
 
-export async function getVote(voterId: number) {
-  const rows = await sql()`select p.id from votes v join plays p on p.id = v.play_id
-    where v.year = ${config.year} and v.voter_id = ${voterId} and not p.hidden`;
-  return rows[0] ? getPlay(rows[0].id) : null;
+export async function getBallot(voterId: number) {
+  const s = sql();
+  const rows = await s`select ${cols()} from picks join plays on plays.id = picks.play_id
+    where picks.year = ${config.year} and voter_id = ${voterId} and not hidden order by position`;
+  if (rows.length) return clean(rows);
+  // Someone who voted before ballots were ranked starts with that play as their #1.
+  return clean(await s`select ${cols()} from plays where not hidden and id in
+    (select play_id from votes where year = ${config.year} and voter_id = ${voterId})`);
 }
 
+export type Result = Play & { points: number; ballots: number; firsts: number };
 export async function getResults() {
-  const rows = await sql()`
-    select ${cols()}, count::int from plays
-    join (select play_id, count(*) from votes where year = ${config.year} group by play_id) v on v.play_id = plays.id
-    where not hidden order by count desc, pp desc limit 50`;
-  return clean(rows) as (Play & { count: number })[];
+  const s = sql();
+  const counted = s`select voter_id from picks where year = ${config.year} group by voter_id having count(*) >= ${config.minPicks}`;
+  const [rows, [{ total }]] = await Promise.all([
+    s`select ${cols()}, points, ballots, firsts from plays
+      join (select play_id, sum(${config.maxPicks + 1}::int - position)::int as points, count(*)::int as ballots,
+              (count(*) filter (where position = 1))::int as firsts
+            from picks where year = ${config.year} and voter_id in (${counted}) group by play_id) r on r.play_id = plays.id
+      where not hidden order by points desc, firsts desc, ballots desc, pp desc limit 50`,
+    s`select count(*)::int as total from (${counted}) c`,
+  ]);
+  return { plays: clean(rows) as Result[], total: total as number };
 }

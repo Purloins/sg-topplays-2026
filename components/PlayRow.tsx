@@ -2,7 +2,8 @@
 import Link from "next/link";
 import type { Play } from "@/lib/db";
 import { formatDay } from "@/lib/config.mjs";
-import { useVote } from "./Vote";
+import { LinkPending } from "./Loader";
+import { PickControl, useVote } from "./Vote";
 
 const GRADES: Record<string, string> = { XH: "Silver SS", X: "SS", SH: "Silver S", S: "S", A: "A", B: "B", C: "C", D: "D" };
 const CHILLI = ["No chilli", "Less chilli", "Normal chilli", "More chilli", "Extra chilli"];
@@ -23,15 +24,15 @@ const Stat = ({ value, label, big }: { value: React.ReactNode; label: string; bi
   <div className={big ? "stat big" : "stat"}><dd>{value}</dd><dt>{label}</dt></div>
 );
 
-export function PlayRow({ play: p, count }: { play: Play; count?: number }) {
-  const { vote, open, busy, loggedIn, cast } = useVote();
-  const mine = vote?.id === p.id;
+export function PlayRow({ play: p, result }: { play: Play; result?: { place: number; points: number; ballots: number; firsts: number } }) {
+  const { picks, open } = useVote();
+  const rank = result ? 0 : picks.findIndex((x) => x.id === p.id) + 1;
   const level = chilliLevel(p.heat);
   const mods = [...p.mods].sort((a, b) => place(a) - place(b));
   const n = (x: number) => x.toLocaleString("en-SG");
   const base = `https://assets.ppy.sh/beatmaps/${p.set_id}/covers/cover`;
   return (
-    <article className="play" data-mine={mine}>
+    <article className="play" data-mine={rank > 0}>
       <div className="banner">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="bg" src={`${base}@2x.jpg`} alt="" loading="lazy"
@@ -40,6 +41,7 @@ export function PlayRow({ play: p, count }: { play: Play; count?: number }) {
             if (img.src.includes("@2x")) img.src = `${base}.jpg`;
             else img.style.visibility = "hidden";
           }} />
+        {(result || rank > 0) && <span className="place"><span className="sr">{result ? "Place " : "Your pick "}</span>#{result?.place ?? rank}</span>}
         <div className="heat" data-level={level}>
           <strong><span className="sr">Heat </span>{p.heat}°</strong>
           <span>
@@ -48,7 +50,7 @@ export function PlayRow({ play: p, count }: { play: Play; count?: number }) {
           </span>
         </div>
         <div className="title">
-          <h2><Link href={`/play/${p.id}`}>{p.title}</Link></h2>
+          <h2><Link href={`/play/${p.id}`}>{p.title}<LinkPending /></Link></h2>
           <p>{p.artist} [{p.version}]</p>
           <p className="by">
             <a href={`https://osu.ppy.sh/users/${p.user_id}`} target="_blank" rel="noreferrer">{p.username}</a>
@@ -61,9 +63,13 @@ export function PlayRow({ play: p, count }: { play: Play; count?: number }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img className="grade" src={`/grades/${p.grade}.svg`} alt={`${GRADES[p.grade]} rank`} width={104} height={52} />
         )}
-        <dl>
-          {count != null && <Stat big value={n(count)} label={count === 1 ? "vote" : "votes"} />}
-          <Stat big={count == null} value={n(Math.round(p.pp))} label="pp" />
+        <dl className="lead">
+          {result ? <Stat big value={n(result.points)} label={result.points === 1 ? "point" : "points"} /> : <Stat big value={n(Math.round(p.pp))} label="pp" />}
+          {result && <Stat value={n(result.ballots)} label={result.ballots === 1 ? "ballot" : "ballots"} />}
+          {result && <Stat value={n(result.firsts)} label="ranked #1" />}
+        </dl>
+        <dl className="rest">
+          {result && <Stat value={n(Math.round(p.pp))} label="pp" />}
           <Stat value={`${(p.accuracy * 100).toFixed(2)}%`} label="accuracy" />
           {p.max_combo != null && <Stat value={`${n(p.max_combo)}x`} label="combo" />}
           {p.misses != null && <Stat value={n(p.misses)} label={p.misses === 1 ? "miss" : "misses"} />}
@@ -76,12 +82,7 @@ export function PlayRow({ play: p, count }: { play: Play; count?: number }) {
           } />
         </dl>
         <div className="act">
-          {open && count == null && (
-            <button className="vote" disabled={busy || mine} onClick={() => cast(p)}
-              aria-label={`${mine ? "Voted for" : "Vote for"} ${p.username} on ${p.title}`}>
-              {mine ? "Voted" : !loggedIn ? "Log in to vote" : vote ? "Move vote here" : "Vote"}
-            </button>
-          )}
+          {open && !result && <PickControl play={p} />}
           <a href={`https://osu.ppy.sh/scores/${p.id}`} target="_blank" rel="noreferrer">See score on osu!</a>
         </div>
       </div>

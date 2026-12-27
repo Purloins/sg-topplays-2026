@@ -40,3 +40,17 @@ create table if not exists votes (
   primary key (year, voter_id)
 );
 create index if not exists votes_play on votes (play_id);
+
+-- Ranked ballots: one row per pick, position 1 to 10. A ballot counts once it has enough picks.
+create table if not exists picks (
+  year        integer not null,
+  voter_id    integer not null,
+  position    integer not null check (position between 1 and 10),
+  play_id     text not null references plays (id),
+  voter_name  text not null,
+  country     text,
+  updated_at  timestamptz not null default now(),
+  primary key (year, voter_id, position),
+  unique (year, voter_id, play_id)
+);
+create index if not exists picks_play on picks (play_id);

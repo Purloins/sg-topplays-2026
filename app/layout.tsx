@@ -5,26 +5,27 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { config, votingOpen } from "@/lib/config.mjs";
-import { getVote } from "@/lib/db";
+import { getBallot } from "@/lib/db";
+import { LinkPending } from "@/components/Loader";
 import { LogIn, LogOut, VoteProvider } from "@/components/Vote";
 
 export const metadata: Metadata = {
   title: `Singapore osu! play of the year ${config.year}`,
-  description: `Browse the top osu! plays set by Singapore players in ${config.year} and vote for your favourite.`,
+  description: `Browse the top osu! plays set by Singapore players in ${config.year} and rank your top 10.`,
 };
 export const viewport: Viewport = { themeColor: "#d81e2c" };
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const session = await auth();
-  const vote = session?.osuId ? await getVote(session.osuId) : null;
+  const picks = session?.osuId ? await getBallot(session.osuId) : [];
   return (
     <html lang="en">
       <body>
-        <VoteProvider loggedIn={Boolean(session?.osuId)} initial={vote} open={votingOpen()}>
+        <VoteProvider loggedIn={Boolean(session?.osuId)} initial={picks} open={votingOpen()}>
           <header className="top"><div className="wrap">
             <nav aria-label="Main">
-              <Link href="/">Plays</Link>
-              <Link href="/results">Results</Link>
+              <Link href="/">Plays<LinkPending /></Link>
+              <Link href="/results">Results<LinkPending /></Link>
             </nav>
             {session?.user ? (
               <div className="me">

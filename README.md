@@ -1,8 +1,8 @@
 # Singapore's play of the year
 
-If you set up the database with the first version of this project, run `npm run db:setup` again to add the combo column.
+When you update from an earlier version, run `npm run db:setup` before deploying. It only adds what's missing.
 
-Browse the top osu!standard plays Singapore players set this year, sort them by pp or heat, and vote for one with an osu! login.
+Browse the top osu!standard plays Singapore players set this year, sort them by pp or heat, and rank a top 10 with an osu! login.
 
 Next.js 16, Postgres (Neon) and NextAuth, made for Vercel. There is no Prisma: the tables are in `lib/schema.sql`.
 
@@ -31,6 +31,12 @@ The files in `public/grades` are osu!'s own, from osu!web. Its README asks anyon
 ## Settings
 
 `lib/config.mjs` holds the year, voting deadline, who can vote, who sees results early, and how many players to scan. Redeploy after changing it.
+
+## Voting
+
+Each voter ranks 3 to 10 plays, and changes save as they go. #1 earns 10 points, #2 earns 9, down to 1 for #10. Ballots with fewer than 3 picks aren't counted. Ties go to the play with more #1 picks, then more ballots, then higher pp. `minPicks` and `maxPicks` are in `lib/config.mjs`.
+
+A vote cast before ranked ballots existed shows up as that person's #1, and counts once they pick at least 3.
 
 ## Heat
 

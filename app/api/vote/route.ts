@@ -1,36 +1,37 @@
 import { auth } from "@/lib/auth";
 import { config, votingOpen } from "@/lib/config.mjs";
-import { getPlay, sql } from "@/lib/db";
+import { sql } from "@/lib/db";
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
-async function voter() {
+// Saves the whole ballot in ranked order. The first ID is #1.
+export async function PUT(req: Request) {
   const session = await auth();
   if (!session?.osuId) return fail(401, "Log in with osu! to vote.");
   if (!votingOpen()) return fail(403, "Voting has ended.");
   if (session.restricted) return fail(403, "Restricted osu! accounts can't vote.");
   if (config.sgVotersOnly && session.country !== config.country)
     return fail(403, "Only osu! accounts with a Singapore flag can vote.");
-  return session;
-}
 
-export async function POST(req: Request) {
-  const v = await voter();
-  if (v instanceof Response) return v;
   const body = await req.json().catch(() => null);
-  const play = typeof body?.playId === "string" ? await getPlay(body.playId) : null;
-  if (!play) return fail(404, "That play is no longer on the list. Reload the page.");
-  await sql()`
-    insert into votes (year, voter_id, voter_name, country, play_id)
-    values (${config.year}, ${v.osuId}, ${v.user?.name ?? String(v.osuId)}, ${v.country}, ${play.id})
-    on conflict (year, voter_id) do update
-      set play_id = excluded.play_id, voter_name = excluded.voter_name, country = excluded.country, updated_at = now()`;
-  return Response.json({ vote: play });
-}
+  const ids: unknown = body?.picks;
+  if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string" && /^\d{1,20}$/.test(id)) || new Set(ids).size !== ids.length)
+    return fail(400, "That ballot isn't valid. Reload the page.");
+  if (ids.length > config.maxPicks) return fail(400, `You can pick up to ${config.maxPicks} plays.`);
 
-export async function DELETE() {
-  const v = await voter();
-  if (v instanceof Response) return v;
-  await sql()`delete from votes where year = ${config.year} and voter_id = ${v.osuId}`;
-  return Response.json({ vote: null });
+  const { year } = config, voter = session.osuId;
+  const saved = await sql().begin(async (tx) => {
+    // One save at a time per voter, so two tabs can't mix their ballots.
+    await tx`select pg_advisory_xact_lock(${year}, ${voter})`;
+    const found = ids.length ? await tx`select id from plays where id = any(${ids as string[]}) and year = ${year} and not hidden` : [];
+    if (found.length !== ids.length) return false;
+    await tx`delete from picks where year = ${year} and voter_id = ${voter}`;
+    await tx`delete from votes where year = ${year} and voter_id = ${voter}`;
+    if (ids.length) await tx`insert into picks ${tx(ids.map((play_id, i) => ({
+      year, voter_id: voter, position: i + 1, play_id: play_id as string,
+      voter_name: session.user?.name ?? String(voter), country: session.country,
+    })))}`;
+    return true;
+  });
+  return saved ? Response.json({ ok: true }) : fail(404, "One of your picks is no longer on the list. Reload the page.");
 }
