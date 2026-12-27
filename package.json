@@ -1,0 +1,32 @@
+{
+  "name": "sg-hottest-plays",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20.9" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "db:setup": "node scripts/setup.mjs",
+    "seed": "node scripts/seed.mjs",
+    "sync": "node scripts/sync.mjs",
+    "add": "node scripts/add.mjs",
+    "hide": "node scripts/hide.mjs",
+    "test": "node --test scripts/heat.test.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/anybody": "6.0.1",
+    "@fontsource-variable/hanken-grotesk": "6.0.1",
+    "next": "16.5.3",
+    "next-auth": "5.0.0-beta.32",
+    "postgres": "3.4.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5.9"
+  }
+}
